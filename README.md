@@ -1,5 +1,7 @@
 # OpenOSC Panel (Lazarus / Free Pascal Port)
 
+<img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/0f26cc9f-8ff6-47d6-badb-2bc8941caed9" />
+
 Native Windows (`i386-win32` and `x86_64-win64`) desktop control panel for **ZOYI ZT703S / ZT706S** handheld multimeter-oscilloscopes running **OpenOSC firmware (`0.21.4+`)**, ported from [Fyfar/openosc-panel](https://github.com/Fyfar/openosc-panel) (`v0.38.0`).
 
 ## Output Binaries
