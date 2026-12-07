@@ -1,6 +1,6 @@
 unit uFrameScope;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$MINFPCONSTPREC 64}
 
 interface
 
@@ -1526,7 +1526,9 @@ begin
     C.TextOut(Px - 16, PAD_T + PH + 4, FmtHz(F, True));
   end;
   C.Pen.Style := psSolid; C.Pen.Color := FPal.Border;
+  C.Brush.Style := bsClear;
   C.Rectangle(PAD_L, PAD_T, PAD_L + PW, PAD_T + PH);
+  C.Brush.Style := bsSolid;
 
   // Spectrum trace
   C.Pen.Color := FPal.Fft;

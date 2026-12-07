@@ -1,6 +1,6 @@
 unit uSrZip;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$MINFPCONSTPREC 64}
 
 interface
 

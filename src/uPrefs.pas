@@ -1,6 +1,6 @@
 unit uPrefs;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$MINFPCONSTPREC 64}
 
 interface
 
@@ -72,7 +72,7 @@ begin
   Result.FftSpan := fspAUTO;
   Result.ScopeFolds := [sfCh0, sfHor, sfTrig];
   Result.ScopeMeas := ['0:freq', '0:amp', '0:vpp', '0:duty', '1:freq', '1:amp', '1:vpp', '1:duty'];
-  Result.TrendWin := 60;
+  Result.TrendWin := 0;
   Result.HasTrendY := False;
   Result.Workspaces[mdDmm] := wsLive;
   Result.Workspaces[mdScope] := wsTrace;
@@ -137,7 +137,10 @@ begin
       P.ScopeMeas := Parts;
     end;
 
-    P.TrendWin := Ini.ReadInteger('Dmm', 'TrendWin', P.TrendWin);
+    if Ini.ReadInteger('View', 'Schema', 1) >= 2 then
+      P.TrendWin := Ini.ReadInteger('Dmm', 'TrendWin', P.TrendWin)
+    else
+      P.TrendWin := 0;
     P.HasTrendY := Ini.ReadBool('Dmm', 'HasTrendY', False);
     P.TrendYKey := Ini.ReadString('Dmm', 'TrendYKey', '');
     P.TrendYLo := StrToFloatDef(Ini.ReadString('Dmm', 'TrendYLo', '0'), 0, InvariantFS);
@@ -179,6 +182,7 @@ var
 begin
   Ini := TIniFile.Create(AppDataDir + 'prefs.ini');
   try
+    Ini.WriteInteger('View', 'Schema', 2);
     Ini.WriteInteger('View', 'Theme', Ord(P.ThemeChoice));
     Ini.WriteInteger('Scope', 'Cursors', Ord(P.Cursors));
     Ini.WriteInteger('Scope', 'FftWin', Ord(P.FftWin));

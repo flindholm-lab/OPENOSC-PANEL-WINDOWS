@@ -1,6 +1,6 @@
 unit uFrameDmm;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$MINFPCONSTPREC 64}
 
 interface
 
@@ -91,6 +91,7 @@ type
     FEdStopVal: TEdit;
     FChkRepeat: TCheckBox;
     FBtnApplyTrig: TButton;
+    FLblLogBlocked: TLabel;
 
     FPrevFuncWasCurrent: Boolean;
     FProbeWarnUntil: QWord;
@@ -98,6 +99,7 @@ type
     FStatsCache: TDmmStats;
     FUpdatingUi: Boolean;
 
+    function ApplyTrigFromUi(QuietOnInvalid: Boolean): Boolean;
     procedure BuildUi;
     procedure OnFuncBtnClick(Sender: TObject);
     procedure OnRangeAutoClick(Sender: TObject);
@@ -297,22 +299,31 @@ begin
 
   FLblSaved := TLabel.Create(Self);
   FLblSaved.Parent := FPnlSaved;
-  FLblSaved.Left := 12; FLblSaved.Top := 13;
+  FLblSaved.Align := alClient;
+  FLblSaved.BorderSpacing.Left := 10;
+  FLblSaved.BorderSpacing.Right := 8;
+  FLblSaved.Layout := tlCenter;
   FLblSaved.Caption := 'Saved recording available';
-
-  FBtnRestore := TButton.Create(Self);
-  FBtnRestore.Parent := FPnlSaved;
-  FBtnRestore.Caption := 'Restore';
-  FBtnRestore.Left := 420; FBtnRestore.Top := 7; FBtnRestore.Width := 80; FBtnRestore.Height := 26;
-  FBtnRestore.Anchors := [akRight, akTop];
-  FBtnRestore.OnClick := @OnRestoreClick;
 
   FBtnDiscard := TButton.Create(Self);
   FBtnDiscard.Parent := FPnlSaved;
+  FBtnDiscard.Align := alRight;
+  FBtnDiscard.Width := 80;
+  FBtnDiscard.BorderSpacing.Top := 7;
+  FBtnDiscard.BorderSpacing.Bottom := 7;
+  FBtnDiscard.BorderSpacing.Right := 8;
   FBtnDiscard.Caption := 'Discard';
-  FBtnDiscard.Left := 506; FBtnDiscard.Top := 7; FBtnDiscard.Width := 80; FBtnDiscard.Height := 26;
-  FBtnDiscard.Anchors := [akRight, akTop];
   FBtnDiscard.OnClick := @OnDiscardClick;
+
+  FBtnRestore := TButton.Create(Self);
+  FBtnRestore.Parent := FPnlSaved;
+  FBtnRestore.Align := alRight;
+  FBtnRestore.Width := 80;
+  FBtnRestore.BorderSpacing.Top := 7;
+  FBtnRestore.BorderSpacing.Bottom := 7;
+  FBtnRestore.BorderSpacing.Right := 6;
+  FBtnRestore.Caption := 'Restore';
+  FBtnRestore.OnClick := @OnRestoreClick;
 
   // Stats card at bottom
   FPnlStats := TPanel.Create(Self);
@@ -504,7 +515,7 @@ begin
   FLblTcNote.Font.Size := 8;
   FLblTcNote.Caption := '';
 
-  FPnlLog := MakeCard(FSideScroll, 'Logging & Trigger', 206);
+  FPnlLog := MakeCard(FSideScroll, 'Logging & Trigger', 242);
   FPnlLog.Top := 600;
   FBtnLogStartStop := TButton.Create(Self);
   FBtnLogStartStop.Parent := FPnlLog;
@@ -562,6 +573,14 @@ begin
   FBtnApplyTrig.Caption := 'Apply trigger';
   FBtnApplyTrig.Left := 158; FBtnApplyTrig.Top := 126; FBtnApplyTrig.Width := 134; FBtnApplyTrig.Height := 26;
   FBtnApplyTrig.OnClick := @OnApplyTrigClick;
+
+  FLblLogBlocked := TLabel.Create(Self);
+  FLblLogBlocked.Parent := FPnlLog;
+  FLblLogBlocked.Left := 10; FLblLogBlocked.Top := 160; FLblLogBlocked.Width := 284;
+  FLblLogBlocked.WordWrap := True;
+  FLblLogBlocked.Font.Size := 8;
+  FLblLogBlocked.Caption := '';
+  FLblLogBlocked.Visible := False;
 end;
 
 procedure TFrameDmm.ApplyTheme(const Pal: TThemePalette);
@@ -600,6 +619,7 @@ begin
   PaintPanel(FPnlHold);
   PaintPanel(FPnlTc);
   PaintPanel(FPnlLog);
+  FLblLogBlocked.Font.Color := Pal.Amber;
   FLblBadges.Font.Color := Pal.Amber;
   FLblUnit.Font.Color := Pal.Muted;
   FLblDanger.Font.Color := Pal.Danger;
@@ -628,6 +648,8 @@ var
   ValidCnt: Integer;
   ExtraDigits: Integer;
   MinTxt, MaxTxt, MeanTxt, SdTxt, U1, U2, U3, U4, ChgTxt: string;
+  CurTrigKey, BlockReason: string;
+  RecMatches, LiveStartTrig: Boolean;
 begin
   FLastSnap := S;
   FUpdatingUi := True;
@@ -809,12 +831,39 @@ begin
     else
       FLblTcNote.Caption := 'Manual cold junction (-50..100 °C)';
 
-    // Logging buttons
+    // Logging buttons & block reason
+    RecMatches := (not S.Recorded.Valid) or (ValidCnt = 0) or
+                  ((S.Recorded.Func = EffFunc) and
+                   ((EffFunc <> dfTEMP) or ((S.Recorded.Fahrenheit = S.Fahrenheit) and (S.Recorded.HasTc = EffHasTc) and ((not EffHasTc) or (S.Recorded.Tc = EffTc)))));
+
+    CurTrigKey := DMM_FUNC_IDS[EffFunc];
+    if EffHasTc then CurTrigKey := CurTrigKey + ' ' + TC_IDS[EffTc];
+    CurTrigKey := CurTrigKey + ' ' + DmmBase(EffFunc, S.Fahrenheit);
+    LiveStartTrig := S.LogTrig.StartCond.Enabled and ((S.LogTrig.Key = '') or (S.LogTrig.Key = CurTrigKey));
+
+    BlockReason := '';
+    if S.SavedOffer.Available then
+      BlockReason := 'Restore or discard the saved recording first.'
+    else if (not S.Logging) and (ValidCnt >= REC_MAX) then
+      BlockReason := 'Limit of 1,800,000 readings reached. Export CSV and Clear.'
+    else if (not S.Logging) and (ValidCnt > 0) and (not RecMatches) then
+      BlockReason := Format('Data is from %s. Switch back to it, or press Clear.',
+        [DmmLabel(S.Recorded.Func, S.Recorded.HasTc, S.Recorded.Tc)]);
+
     if S.Logging then FBtnLogStartStop.Caption := 'Stop logging'
     else if S.Armed then FBtnLogStartStop.Caption := 'Disarm'
+    else if LiveStartTrig then FBtnLogStartStop.Caption := 'Arm'
     else FBtnLogStartStop.Caption := 'Start logging';
-    FBtnLogStartStop.Enabled := (not S.SavedOffer.Available) and (S.Logging or (ValidCnt < REC_MAX));
-    FBtnLogClear.Enabled := ValidCnt > 0;
+
+    FBtnLogStartStop.Enabled := S.Logging or S.Armed or (BlockReason = '');
+    FLblLogBlocked.Visible := (not S.Logging) and (not S.Armed) and (BlockReason <> '');
+    FLblLogBlocked.Caption := BlockReason;
+
+    FChkStartTrig.Enabled := not (S.Logging or S.Armed);
+    FCbStartDir.Enabled := not (S.Logging or S.Armed);
+    FEdStartVal.Enabled := not (S.Logging or S.Armed);
+
+    FBtnLogClear.Enabled := (ValidCnt > 0) or (S.LinkState = lsConnected);
     FBtnLogCsv.Enabled := ValidCnt > 0;
 
     // Trend window buttons
@@ -914,7 +963,7 @@ begin
       X1 := Max(LastT, FirstT + 1.0);
     end;
     Tr := FCtrl.DecimateRecording(X0, X1, PW);
-    if FLastSnap.HasTrendY then
+    if FLastSnap.HasTrendY and (FLastSnap.TrendYKey = DMM_FUNC_IDS[EffFunc]) then
     begin
       YLo := FLastSnap.TrendYLo;
       YHi := FLastSnap.TrendYHi;
@@ -922,7 +971,13 @@ begin
     else
     begin
       WindowExtent(Tr.T, Tr.V, Tr.IsGap, Tr.Count, X0, X1, YLo, YHi);
-      SpanAtLeast(YLo, YHi, 8.0 * Sc.Lsd, YLo, YHi);
+      if IsInfinite(YLo) or IsInfinite(YHi) then
+      begin
+        YLo := -Sc.Lsd * 5;
+        YHi := Sc.Lsd * 5;
+      end
+      else
+        SpanAtLeast(YLo, YHi, 8.0 * Sc.Lsd, YLo, YHi);
     end;
   end;
   SpanY := Max(1e-12, YHi - YLo);
@@ -952,9 +1007,11 @@ begin
 
   C.Pen.Style := psSolid;
   C.Pen.Color := FPal.Border;
+  C.Brush.Style := bsClear;
   C.Rectangle(PAD_L, PAD_T, PAD_L + PW, PAD_T + PH);
+  C.Brush.Style := bsSolid;
 
-  if Tr.Count > 0 then
+  if (ValidCnt > 0) and (Tr.Count > 0) then
   begin
     C.Pen.Color := FPal.Accent;
     C.Pen.Width := 2;
@@ -973,6 +1030,8 @@ begin
       if Py > PAD_T + PH then Py := PAD_T + PH;
       if FirstPt then
       begin
+        C.MoveTo(Px, Py);
+        C.LineTo(Px + 1, Py);
         C.MoveTo(Px, Py);
         FirstPt := False;
       end
@@ -1208,10 +1267,67 @@ begin
   FCtrl.SetTrendY(True, DMM_FUNC_IDS[FLastSnap.Dmm.Func], Lo, Hi);
 end;
 
+function TFrameDmm.ApplyTrigFromUi(QuietOnInvalid: Boolean): Boolean;
+var
+  T: TLogTrig;
+  V: Double;
+  UnitStr: string;
+  EffFunc: TDmmFunc;
+  EffHasTc, V022: Boolean;
+  EffTc: TTcType;
+begin
+  Result := False;
+  V022 := FwHas(FLastSnap.Idn.Fw, 'v022');
+  if FLastSnap.HasTc and ((V022 and (FLastSnap.Dmm.Func = dfTEMP)) or ((not V022) and (FLastSnap.Dmm.Func = dfMVDC))) then
+  begin
+    EffFunc := dfTEMP; EffHasTc := True; EffTc := FLastSnap.Tc;
+  end
+  else
+  begin
+    EffFunc := FLastSnap.Dmm.Func; EffHasTc := False; EffTc := tcK;
+  end;
+  UnitStr := DmmBase(EffFunc, FLastSnap.Fahrenheit);
+  FillChar(T, SizeOf(T), 0);
+  T.Key := DMM_FUNC_IDS[EffFunc];
+  if EffHasTc then T.Key := T.Key + ' ' + TC_IDS[EffTc];
+  T.Key := T.Key + ' ' + UnitStr;
+
+  if FChkStartTrig.Checked then
+  begin
+    if not ParseSI(FEdStartVal.Text, UnitStr, V) then
+    begin
+      if not QuietOnInvalid then ShowMessage('Invalid Start trigger value.');
+      Exit;
+    end;
+    T.StartCond.Enabled := True;
+    T.StartCond.Above := FCbStartDir.ItemIndex = 0;
+    T.StartCond.V := V;
+  end;
+  if FChkStopTrig.Checked then
+  begin
+    if not ParseSI(FEdStopVal.Text, UnitStr, V) then
+    begin
+      if not QuietOnInvalid then ShowMessage('Invalid Stop trigger value.');
+      Exit;
+    end;
+    T.StopCond.Enabled := True;
+    T.StopCond.Above := FCbStopDir.ItemIndex = 0;
+    T.StopCond.V := V;
+  end;
+  T.RepeatMode := FChkRepeat.Checked;
+  FCtrl.SetLogTrig(T);
+  Result := True;
+end;
+
 procedure TFrameDmm.OnLogStartStopClick(Sender: TObject);
 begin
-  if FLastSnap.Logging or FLastSnap.Armed then FCtrl.StopDmmLog
-  else FCtrl.StartDmmLog;
+  if FLastSnap.Logging or FLastSnap.Armed then
+    FCtrl.StopDmmLog
+  else
+  begin
+    if not ApplyTrigFromUi(False) then Exit;
+    FCtrl.StartDmmLog;
+  end;
 end;
 
 procedure TFrameDmm.OnLogClearClick(Sender: TObject);
@@ -1236,38 +1352,8 @@ begin
 end;
 
 procedure TFrameDmm.OnApplyTrigClick(Sender: TObject);
-var
-  T: TLogTrig;
-  V: Double;
-  UnitStr: string;
 begin
-  UnitStr := DmmBase(FLastSnap.Dmm.Func, FLastSnap.Fahrenheit);
-  FillChar(T, SizeOf(T), 0);
-  T.Key := DMM_FUNC_IDS[FLastSnap.Dmm.Func] + ' ' + UnitStr;
-  if FChkStartTrig.Checked then
-  begin
-    if not ParseSI(FEdStartVal.Text, UnitStr, V) then
-    begin
-      ShowMessage('Invalid Start trigger value.');
-      Exit;
-    end;
-    T.StartCond.Enabled := True;
-    T.StartCond.Above := FCbStartDir.ItemIndex = 0;
-    T.StartCond.V := V;
-  end;
-  if FChkStopTrig.Checked then
-  begin
-    if not ParseSI(FEdStopVal.Text, UnitStr, V) then
-    begin
-      ShowMessage('Invalid Stop trigger value.');
-      Exit;
-    end;
-    T.StopCond.Enabled := True;
-    T.StopCond.Above := FCbStopDir.ItemIndex = 0;
-    T.StopCond.V := V;
-  end;
-  T.RepeatMode := FChkRepeat.Checked;
-  FCtrl.SetLogTrig(T);
+  ApplyTrigFromUi(False);
 end;
 
 procedure TFrameDmm.OnRestoreClick(Sender: TObject);

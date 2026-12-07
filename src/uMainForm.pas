@@ -1,6 +1,6 @@
 unit uMainForm;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$MINFPCONSTPREC 64}
 
 interface
 
@@ -76,6 +76,7 @@ type
 
     FDlgFiles: TDlgFiles;
     FFwWarnShown: Boolean;
+    FLastUiSeq: LongInt;
 
     procedure BuildConnectScreen;
     procedure BuildShell;
@@ -113,6 +114,8 @@ type
     procedure HandleShotReady(var Msg: TMessage); message WM_APP_SHOT_READY;
     procedure HandleFilesList(var Msg: TMessage); message WM_APP_FILES_LIST;
     procedure HandleFileData(var Msg: TMessage); message WM_APP_FILE_DATA;
+  protected
+    procedure CreateWnd; override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -158,8 +161,16 @@ begin
   FTimer.OnTimer := @OnTimerTick;
   FTimer.Enabled := True;
 
+  FLastUiSeq := -1;
   FDirty := True;
   SyncUiFromController;
+end;
+
+procedure TMainForm.CreateWnd;
+begin
+  inherited CreateWnd;
+  if FCtrl <> nil then
+    FCtrl.SetNotifyHwnd(Handle);
 end;
 
 destructor TMainForm.Destroy;
@@ -541,9 +552,12 @@ begin
 end;
 
 procedure TMainForm.OnTimerTick(Sender: TObject);
+var
+  Seq: LongInt;
 begin
   FCtrl.Tick50ms;
-  if FDirty or (FToastUntil > 0) then
+  Seq := FCtrl.UiSeq;
+  if FDirty or (FToastUntil > 0) or (Seq <> FLastUiSeq) then
     SyncUiFromController;
 end;
 
@@ -557,6 +571,7 @@ var
   ResDlg: Integer;
 begin
   FDirty := False;
+  FLastUiSeq := FCtrl.UiSeq;
   FCtrl.GetSnapshot(S);
   FLastSnap := S;
 

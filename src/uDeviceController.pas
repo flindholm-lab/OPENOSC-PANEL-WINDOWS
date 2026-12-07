@@ -1,6 +1,6 @@
 unit uDeviceController;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$MINFPCONSTPREC 64}
 
 interface
 
@@ -121,6 +121,7 @@ type
     FLock: TCriticalSection;
     FLink: TScpiLink;
     FNotifyHwnd: HWND;
+    FUiSeq: LongInt;
 
     // State
     FLinkState: TLinkState;
@@ -328,9 +329,13 @@ type
 
     procedure SpawnWorker(Proc: TAsyncProc);
     procedure DoDisconnect;
+    procedure DoResetDmmStat;
+    function GetUiSeq: LongInt;
   public
     constructor Create(ANotifyHwnd: HWND);
     destructor Destroy; override;
+    procedure SetNotifyHwnd(Hwnd: HWND);
+    property UiSeq: LongInt read GetUiSeq;
     procedure ApplyViewPrefs(const P: TViewPrefs);
     procedure ExtractViewPrefs(var P: TViewPrefs);
     procedure GetSnapshot(out S: TUiSnapshot);
@@ -565,14 +570,19 @@ begin
     FCtrl.ToProfile(Want, FCtrl.FSession);
 
   FCtrl.FLock.Acquire;
+  IsPar := False;
   try
     if not FCtrl.CurrentLoop(Id) or (FCtrl.FLinkState <> lsConnected) then Exit;
     if FCtrl.FPar and (FMode <> mdDmm) and (FMode <> mdGen) then
-      FCtrl.StopDmmLog;
-    IsPar := FMode = mdGen;
+      IsPar := True;
   finally
     FCtrl.FLock.Release;
   end;
+  if IsPar then FCtrl.StopDmmLog;
+
+  FCtrl.FLock.Acquire;
+  IsPar := FMode = mdGen;
+  FCtrl.FLock.Release;
 
   if IsPar then FCtrl.ReadGen(True);
 
@@ -1008,6 +1018,7 @@ begin
   FWorkspaces[mdGen] := wsOutput;
   FWorkspaces[mdBode] := wsSweep;
   FGroupedOffOpens := -1;
+  FLastDmmSeq := -1;
 
   // Defaults matching store.ts
   FCursors := cmOFF;
@@ -1015,7 +1026,7 @@ begin
   FFftScale := fsDBV;
   FFftSrc := 0;
   FFftSpan := fspAUTO;
-  FTrendWin := 60;
+  FTrendWin := 0;
   FXyStyle := xyDots;
   FScopeMeasPicks := ['0:freq', '0:amp', '0:vpp', '0:duty', '1:freq', '1:amp', '1:vpp', '1:duty'];
 
@@ -1227,10 +1238,26 @@ begin
   end;
 end;
 
-procedure TDeviceController.NotifyUI;
+function TDeviceController.GetUiSeq: LongInt;
 begin
-  if FNotifyHwnd <> 0 then
-    PostMessage(FNotifyHwnd, WM_APP_DEV_UPDATE, 0, 0);
+  Result := InterlockedCompareExchange(FUiSeq, 0, 0);
+end;
+
+procedure TDeviceController.SetNotifyHwnd(Hwnd: HWND);
+begin
+  FLock.Acquire;
+  FNotifyHwnd := Hwnd;
+  FLock.Release;
+end;
+
+procedure TDeviceController.NotifyUI;
+var
+  H: HWND;
+begin
+  InterlockedIncrement(FUiSeq);
+  H := FNotifyHwnd;
+  if H <> 0 then
+    PostMessage(H, WM_APP_DEV_UPDATE, 0, 0);
 end;
 
 procedure TDeviceController.PostToast(const Msg: string);
@@ -1634,6 +1661,7 @@ begin
   begin
     if FProfile = prXDM1041 then FMode := mdDmm else FMode := mdScope;
   end;
+  FLastDmmSeq := -1;
   FLinkState := lsConnected;
   OpensVal := FLink.Opens;
   LinkK := FLink.Kind;
@@ -1922,7 +1950,8 @@ begin
     end;
     if MineSession <> FSession then begin FLink.Close; Exit(False); end;
     FLock.Acquire;
-    FLinkState := lsConnected;
+    FLastDmmSeq := -1;
+  FLinkState := lsConnected;
     FLock.Release;
     Result := True;
   except
@@ -4288,33 +4317,70 @@ begin
   NotifyUI;
 end;
 
+procedure TDeviceController.DoResetDmmStat;
+begin
+  Ctl(['SYST:DMM:STAT:RES'], 0, True);
+end;
+
 procedure TDeviceController.ClearDmmDataAsync;
 begin
   FLock.Acquire;
   FDmmRec.Clear;
   FDmmStats.Clear;
   FillChar(FRecorded, SizeOf(FRecorded), 0);
+  FSavedOffer.Available := False;
   FlushSavedRecording(FDmmRec, FDmmStats, FRecorded, FSavedLen, FSavedGen);
   FLock.Release;
   NotifyUI;
-  Ctl(['SYST:DMM:STAT:RES']);
+  SpawnWorker(@DoResetDmmStat);
 end;
 
 procedure TDeviceController.StartDmmLog;
+var
+  V022, EffHasTc, RecFits, TrigFits: Boolean;
+  EffFunc: TDmmFunc;
+  EffTc: TTcType;
+  CurKey: string;
 begin
   FLock.Acquire;
   if (FDmmStats.Run.N < REC_MAX) and (not FSavedOffer.Available) then
   begin
-    if FLogTrig.StartCond.Enabled then
+    V022 := FwHas(FIdn.Fw, 'v022');
+    if FHasTc and ((V022 and (FDmm.Func = dfTEMP)) or ((not V022) and (FDmm.Func = dfMVDC))) then
     begin
-      FLogOutside := True;
-      FArmed := True;
+      EffFunc := dfTEMP; EffHasTc := True; EffTc := FTc;
     end
     else
     begin
-      FLogging := True;
-      FArmed := False;
-      if FDmmStats.Run.N = 0 then FillChar(FRecorded, SizeOf(FRecorded), 0);
+      EffFunc := FDmm.Func; EffHasTc := False; EffTc := tcK;
+    end;
+
+    CurKey := DMM_FUNC_IDS[EffFunc];
+    if EffHasTc then CurKey := CurKey + ' ' + TC_IDS[EffTc];
+    CurKey := CurKey + ' ' + DmmBase(EffFunc, FFahrenheit);
+
+    RecFits := (not FRecorded.Valid) or (FDmmStats.Run.N = 0) or
+               ((FRecorded.Func = EffFunc) and
+                ((EffFunc <> dfTEMP) or ((FRecorded.Fahrenheit = FFahrenheit) and (FRecorded.HasTc = EffHasTc) and ((not EffHasTc) or (FRecorded.Tc = EffTc)))));
+
+    if RecFits then
+    begin
+      TrigFits := ((not FLogTrig.StartCond.Enabled) and (not FLogTrig.StopCond.Enabled)) or
+                  (FLogTrig.Key = '') or (FLogTrig.Key = CurKey);
+      if not TrigFits then
+        FillChar(FLogTrig, SizeOf(FLogTrig), 0);
+
+      if FLogTrig.StartCond.Enabled then
+      begin
+        FLogOutside := True;
+        FArmed := True;
+      end
+      else
+      begin
+        FLogging := True;
+        FArmed := False;
+        if FDmmStats.Run.N = 0 then FillChar(FRecorded, SizeOf(FRecorded), 0);
+      end;
     end;
   end;
   FLock.Release;

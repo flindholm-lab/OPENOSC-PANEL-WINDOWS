@@ -1,6 +1,6 @@
 unit uFrameBode;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$MINFPCONSTPREC 64}
 
 interface
 
@@ -642,7 +642,9 @@ begin
   end;
 
   C.Pen.Style := psSolid; C.Pen.Color := FPal.Border;
+  C.Brush.Style := bsClear;
   C.Rectangle(PAD_L, PAD_T, PAD_L + PW, PAD_T + PH);
+  C.Brush.Style := bsSolid;
 
   // Phase curve (CH2 color)
   C.Pen.Color := FPal.Ch[1]; C.Pen.Width := 2;

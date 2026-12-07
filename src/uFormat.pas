@@ -1,6 +1,6 @@
 unit uFormat;
 
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$MINFPCONSTPREC 64}
 
 interface
 
@@ -426,8 +426,11 @@ begin
 end;
 
 function NowUnixMs: Int64;
+var
+  DT: TDateTime;
 begin
-  Result := DateTimeToUnix(LocalTimeToUniversal(Now), True) * 1000 + MilliSecondOf(Now);
+  DT := Now;
+  Result := DateTimeToUnix(LocalTimeToUniversal(DT), True) * 1000 + MilliSecondOf(DT);
 end;
 
 initialization
