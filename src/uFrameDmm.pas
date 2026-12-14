@@ -231,61 +231,77 @@ begin
   FPnlReadout := TPanel.Create(Self);
   FPnlReadout.Parent := FMainPanel;
   FPnlReadout.Align := alTop;
-  FPnlReadout.Height := 196;
+  FPnlReadout.Height := 228;
   FPnlReadout.BorderSpacing.Bottom := 8;
   FPnlReadout.BevelOuter := bvLowered;
 
+  TopBar := TPanel.Create(Self);
+  TopBar.Parent := FPnlReadout;
+  TopBar.Align := alTop;
+  TopBar.Height := 36;
+  TopBar.BevelOuter := bvNone;
+  TopBar.BorderSpacing.Left := 14;
+  TopBar.BorderSpacing.Right := 14;
+  TopBar.BorderSpacing.Top := 6;
+
   FLblFuncTitle := TLabel.Create(Self);
-  FLblFuncTitle.Parent := FPnlReadout;
-  FLblFuncTitle.Left := 14; FLblFuncTitle.Top := 8;
+  FLblFuncTitle.Parent := TopBar;
+  FLblFuncTitle.Align := alLeft;
+  FLblFuncTitle.Layout := tlCenter;
+  FLblFuncTitle.Font.Size := 16;
   FLblFuncTitle.Font.Style := [fsBold];
   FLblFuncTitle.Caption := 'DC Voltage';
 
   FLblBadges := TLabel.Create(Self);
-  FLblBadges.Parent := FPnlReadout;
-  FLblBadges.Left := 240; FLblBadges.Top := 8;
-  FLblBadges.Width := 360;
-  FLblBadges.Anchors := [akRight, akTop];
+  FLblBadges.Parent := TopBar;
+  FLblBadges.Align := alRight;
+  FLblBadges.Layout := tlCenter;
   FLblBadges.Alignment := taRightJustify;
+  FLblBadges.Font.Size := 12;
   FLblBadges.Font.Style := [fsBold];
   FLblBadges.Caption := '';
 
   FLblReading := TLabel.Create(Self);
   FLblReading.Parent := FPnlReadout;
-  FLblReading.Left := 20; FLblReading.Top := 36;
-  FLblReading.Width := 440; FLblReading.Height := 82;
+  FLblReading.AutoSize := False;
+  FLblReading.Left := 14; FLblReading.Top := 40;
+  FLblReading.Width := 466; FLblReading.Height := 112;
   FLblReading.Alignment := taRightJustify;
+  FLblReading.Layout := tlCenter;
   FLblReading.Font.Name := 'Consolas';
-  FLblReading.Font.Size := 44;
+  FLblReading.Font.Size := 72;
   FLblReading.Font.Style := [fsBold];
   FLblReading.Caption := '—';
 
   FLblUnit := TLabel.Create(Self);
   FLblUnit.Parent := FPnlReadout;
-  FLblUnit.Left := 472; FLblUnit.Top := 64;
+  FLblUnit.AutoSize := False;
+  FLblUnit.Left := 516; FLblUnit.Top := 40;
+  FLblUnit.Width := 160; FLblUnit.Height := 112;
+  FLblUnit.Layout := tlCenter;
   FLblUnit.Font.Name := 'Consolas';
-  FLblUnit.Font.Size := 22;
+  FLblUnit.Font.Size := 72;
   FLblUnit.Font.Style := [fsBold];
   FLblUnit.Caption := 'V';
 
   FLblDanger := TLabel.Create(Self);
   FLblDanger.Parent := FPnlReadout;
-  FLblDanger.Left := 14; FLblDanger.Top := 124;
+  FLblDanger.Left := 14; FLblDanger.Top := 156;
   FLblDanger.Font.Style := [fsBold];
   FLblDanger.Visible := False;
 
   FLblProbeWarn := TLabel.Create(Self);
   FLblProbeWarn.Parent := FPnlReadout;
-  FLblProbeWarn.Left := 14; FLblProbeWarn.Top := 144;
+  FLblProbeWarn.Left := 14; FLblProbeWarn.Top := 176;
   FLblProbeWarn.Font.Style := [fsBold];
   FLblProbeWarn.Caption := 'Check the probes: move the red lead out of the A / mA jack.';
   FLblProbeWarn.Visible := False;
 
   FLblMeta := TLabel.Create(Self);
   FLblMeta.Parent := FPnlReadout;
-  FLblMeta.Left := 14; FLblMeta.Top := 168;
+  FLblMeta.Left := 14; FLblMeta.Top := 198;
   FLblMeta.Font.Name := 'Consolas';
-  FLblMeta.Font.Size := 9;
+  FLblMeta.Font.Size := 10;
   FLblMeta.Caption := 'Range: —   |   Secondary: —   |   Resolution: —   |   Samples: 0';
 
   // Saved recording banner
@@ -598,6 +614,8 @@ procedure TFrameDmm.ApplyTheme(const Pal: TThemePalette);
       end
       else if P.Controls[I] is TCheckBox then
         TCheckBox(P.Controls[I]).Font.Color := Pal.Fg
+      else if P.Controls[I] is TPanel then
+        PaintPanel(TPanel(P.Controls[I]))
       else if P.Controls[I] is TEdit then
       begin
         TEdit(P.Controls[I]).Color := Pal.Canvas;
@@ -621,7 +639,7 @@ begin
   PaintPanel(FPnlLog);
   FLblLogBlocked.Font.Color := Pal.Amber;
   FLblBadges.Font.Color := Pal.Amber;
-  FLblUnit.Font.Color := Pal.Muted;
+  FLblUnit.Font.Color := Pal.Fg;
   FLblDanger.Font.Color := Pal.Danger;
   FLblProbeWarn.Font.Color := Pal.Amber;
   FLblMeta.Font.Color := Pal.Muted;

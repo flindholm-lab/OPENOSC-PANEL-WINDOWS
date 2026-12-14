@@ -117,37 +117,39 @@ begin
   FPnlVerdict := TPanel.Create(Self);
   FPnlVerdict.Parent := FPnlTester;
   FPnlVerdict.Align := alTop;
-  FPnlVerdict.Height := 168;
+  FPnlVerdict.Height := 190;
   FPnlVerdict.BorderSpacing.Bottom := 8;
   FPnlVerdict.BevelOuter := bvLowered;
 
   FLblFuncTitle := TLabel.Create(Self);
   FLblFuncTitle.Parent := FPnlVerdict;
   FLblFuncTitle.Left := 14; FLblFuncTitle.Top := 8;
+  FLblFuncTitle.Font.Size := 14;
   FLblFuncTitle.Font.Style := [fsBold];
 
   FLblVerdict := TLabel.Create(Self);
   FLblVerdict.Parent := FPnlVerdict;
-  FLblVerdict.Left := 16; FLblVerdict.Top := 30; FLblVerdict.Width := 700; FLblVerdict.Height := 64;
+  FLblVerdict.Left := 16; FLblVerdict.Top := 36; FLblVerdict.Width := 700; FLblVerdict.Height := 68;
   FLblVerdict.Anchors := [akLeft, akRight, akTop];
   FLblVerdict.Alignment := taCenter;
   FLblVerdict.Font.Name := 'Consolas';
-  FLblVerdict.Font.Size := 36;
+  FLblVerdict.Font.Size := 40;
   FLblVerdict.Font.Style := [fsBold];
   FLblVerdict.Caption := 'PLACE PART';
 
   FLblMeasured := TLabel.Create(Self);
   FLblMeasured.Parent := FPnlVerdict;
-  FLblMeasured.Left := 16; FLblMeasured.Top := 102; FLblMeasured.Width := 700;
+  FLblMeasured.Left := 16; FLblMeasured.Top := 110; FLblMeasured.Width := 700;
   FLblMeasured.Anchors := [akLeft, akRight, akTop];
   FLblMeasured.Alignment := taCenter;
   FLblMeasured.Font.Name := 'Consolas';
-  FLblMeasured.Font.Size := 16;
+  FLblMeasured.Font.Size := 26;
+  FLblMeasured.Font.Style := [fsBold];
   FLblMeasured.Caption := '—';
 
   FLblDev := TLabel.Create(Self);
   FLblDev.Parent := FPnlVerdict;
-  FLblDev.Left := 16; FLblDev.Top := 134; FLblDev.Width := 700;
+  FLblDev.Left := 16; FLblDev.Top := 154; FLblDev.Width := 700;
   FLblDev.Anchors := [akLeft, akRight, akTop];
   FLblDev.Alignment := taCenter;
   FLblDev.Font.Name := 'Consolas';
